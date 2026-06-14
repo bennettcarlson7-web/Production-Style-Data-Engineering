@@ -1,0 +1,19 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw
+    tables:
+      - name: crypto_market_raw
+        description: Raw cryptocurrency market snapshots loaded by the Python ETL.
+        loaded_at_field: loaded_at
+        freshness:
+          warn_after: {count: 36, period: hour}
+          error_after: {count: 72, period: hour}
+        columns:
+          - name: coin_id
+            tests: [not_null]
+          - name: symbol
+            tests: [not_null]
+          - name: extracted_at
+            tests: [not_null]

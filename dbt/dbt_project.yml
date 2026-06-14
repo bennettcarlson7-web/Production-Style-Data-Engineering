@@ -1,0 +1,17 @@
+name: crypto_de_portfolio
+version: '1.0.0'
+config-version: 2
+profile: crypto_de_portfolio
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+models:
+  crypto_de_portfolio:
+    staging:
+      +schema: analytics
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table

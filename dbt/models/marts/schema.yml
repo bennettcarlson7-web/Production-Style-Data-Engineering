@@ -1,0 +1,28 @@
+version: 2
+
+models:
+  - name: crypto_daily_summary
+    description: Daily market-level analytics table.
+    columns:
+      - name: snapshot_date
+        tests: [not_null, unique]
+      - name: coin_count
+        tests: [not_null]
+      - name: total_market_cap
+        tests: [not_null, non_negative_number]
+  - name: crypto_market_leaders
+    description: Top 10 coins per snapshot date by market capitalization.
+    columns:
+      - name: snapshot_date
+        tests: [not_null]
+      - name: coin_id
+        tests: [not_null]
+      - name: market_cap_position
+        tests: [not_null]
+  - name: crypto_price_bucket_summary
+    description: Market cap and price movement summarized by price bucket.
+    columns:
+      - name: snapshot_date
+        tests: [not_null]
+      - name: price_bucket
+        tests: [not_null]

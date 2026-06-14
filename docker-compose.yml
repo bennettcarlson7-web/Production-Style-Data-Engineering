@@ -1,0 +1,106 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: portfolio-postgres
+    environment:
+      POSTGRES_USER: portfolio_user
+      POSTGRES_PASSWORD: portfolio_password
+      POSTGRES_DB: portfolio_warehouse
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/01_init_postgres.sql:/docker-entrypoint-initdb.d/01_init_postgres.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portfolio_user -d portfolio_warehouse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  etl:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://portfolio_user:portfolio_password@postgres:5432/portfolio_warehouse
+      OUTPUT_DIR: /app/data
+    volumes:
+      - ./data:/app/data
+
+  dbt:
+    image: ghcr.io/dbt-labs/dbt-postgres:1.8.2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    working_dir: /usr/app/dbt
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: portfolio_user
+      POSTGRES_PASSWORD: portfolio_password
+      POSTGRES_DB: portfolio_warehouse
+      POSTGRES_PORT: 5432
+    volumes:
+      - ./dbt:/usr/app/dbt
+    entrypoint: ["dbt"]
+
+  airflow-init:
+    image: apache/airflow:2.10.2-python3.11
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://portfolio_user:portfolio_password@postgres:5432/portfolio_warehouse
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: airflow
+      _AIRFLOW_WWW_USER_PASSWORD: airflow
+      DATABASE_URL: postgresql://portfolio_user:portfolio_password@postgres:5432/portfolio_warehouse
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./src:/opt/airflow/src
+      - ./dbt:/opt/airflow/dbt
+      - ./data:/opt/airflow/data
+    command: bash -c "pip install requests psycopg[binary] dbt-postgres && airflow db migrate && airflow users create --username airflow --firstname Air --lastname Flow --role Admin --email airflow@example.com --password airflow || true"
+
+  airflow-webserver:
+    image: apache/airflow:2.10.2-python3.11
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://portfolio_user:portfolio_password@postgres:5432/portfolio_warehouse
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      DATABASE_URL: postgresql://portfolio_user:portfolio_password@postgres:5432/portfolio_warehouse
+      OUTPUT_DIR: /opt/airflow/data
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./src:/opt/airflow/src
+      - ./dbt:/opt/airflow/dbt
+      - ./data:/opt/airflow/data
+    command: bash -c "pip install requests psycopg[binary] dbt-postgres && airflow webserver"
+
+  airflow-scheduler:
+    image: apache/airflow:2.10.2-python3.11
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://portfolio_user:portfolio_password@postgres:5432/portfolio_warehouse
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      DATABASE_URL: postgresql://portfolio_user:portfolio_password@postgres:5432/portfolio_warehouse
+      OUTPUT_DIR: /opt/airflow/data
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./src:/opt/airflow/src
+      - ./dbt:/opt/airflow/dbt
+      - ./data:/opt/airflow/data
+    command: bash -c "pip install requests psycopg[binary] dbt-postgres && airflow scheduler"
+
+volumes:
+  postgres_data:
